@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "VAULT 收藏采集器",
+  "version": "0.3.0",
+  "description": "手动或会话内增量采集本人已打开的收藏列表，实时更新 VAULT。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://maotianyi12138-eng.github.io/vault/*"
+      ],
+      "js": [
+        "site-bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

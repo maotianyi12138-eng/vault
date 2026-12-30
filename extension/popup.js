@@ -1,0 +1,11 @@
+'use strict';
+const $=id=>document.getElementById(id);
+async function tab(){const [t]=await chrome.tabs.query({active:true,currentWindow:true});if(!t?.id)throw Error('没有活动网页');if(!/^https:\/\/(?:[^/]+\.)?(instagram\.com|xiaohongshu\.com|douyin\.com)(?:\/|$)/.test(t.url||''))throw Error('请打开原平台的收藏或点赞列表。');return t}
+async function ensure(t){try{await chrome.tabs.sendMessage(t.id,{type:'vault-state'})}catch{await chrome.scripting.executeScript({target:{tabId:t.id},files:['collector.js']})}}
+async function count(){let {records=[]}=await chrome.storage.local.get('records');let state;try{let t=await tab();state=await chrome.tabs.sendMessage(t.id,{type:'vault-state'})}catch{}$('result').textContent=(state?.running?'当前页正在同步 · '+(state.kind==='liked'?'点赞':'收藏')+'\n':'当前页未同步\n')+'累计缓存 '+records.length+' 条记录。';}
+function error(e){$('result').textContent='操作失败：'+e.message}
+$('start').onclick=async()=>{try{let t=await tab();await ensure(t);await chrome.tabs.sendMessage(t.id,{type:'vault-start',kind:$('kind').value});await count()}catch(e){error(e)}};
+$('stop').onclick=async()=>{try{let t=await tab();await chrome.tabs.sendMessage(t.id,{type:'vault-stop'});await count()}catch(e){error(e)}};
+$('collect').onclick=async()=>{try{let t=await tab();await ensure(t);let r=await chrome.tabs.sendMessage(t.id,{type:'vault-current'});if(r.error)throw Error(r.error);let {records=[]}=await chrome.storage.local.get('records');let kind=$('kind').value,m=new Map(records.map(x=>[x.url+'|'+x.kind,x]));let before=m.size;for(let x of r.records)m.set(x.url+'|'+kind,{...x,kind,platform:r.platform});await chrome.storage.local.set({records:[...m.values()]});$('result').textContent='识别 '+r.records.length+' 条，新增 '+(m.size-before)+' 条。'}catch(e){error(e)}};
+$('export').onclick=async()=>{let {records=[]}=await chrome.storage.local.get('records');if(!records.length){$('result').textContent='暂无缓存，请先采集。';return}let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({version:2,records},null,2)],{type:'application/json'}));a.href=u;a.download='vault-collector.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('clear').onclick=async()=>{if(confirm('清空采集器缓存？先停止所有正在采集的页面。')){await chrome.storage.local.remove('records');count()}};chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.records)count()});count();
