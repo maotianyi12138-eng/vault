@@ -51,11 +51,59 @@ function classify(){
  }
 }
 function connectCollector(){window.postMessage({type:'VAULT_COLLECTOR_CONNECT_V2'},location.origin)}
-if(localStorage.getItem('vault.collectorEnabled')==='1'){
+if(location.origin==='https://maotianyi12138-eng.github.io'&&location.pathname.startsWith('/vault/')){
  window.addEventListener('message',event=>{
  if(event.source!==window||event.origin!==location.origin)return;
  if(event.data?.type==='VAULT_COLLECTOR_READY_V2')connectCollector();
- if(event.data?.type==='VAULT_COLLECTOR_UPDATE_V2'&&Array.isArray(event.data.records)){add(event.data.records,'auto','saved');render();save()}
+ if(event.data?.type==='VAULT_COLLECTOR_UPDATE_V2'&&Array.isArray(event.data.records)){add(event.data.records,'auto','saved');queueOffline(event.data.records);render();save()}
  });
+ connectCollector();
 }
 render();
+var offlineQueue,receiving;
+function queueOffline(incoming){
+ offlineQueue??=new Map();
+ for(const item of incoming){
+  if(!Array.isArray(item.offline)||!normalized(item.url))continue;
+  const key=identity(normalized(item.url)),r=records.find(x=>x.id===key);
+  if(!r)continue;
+  for(const a of item.offline){
+   if(!a.id?.startsWith(encodeURIComponent(key)+'-')||r.offlineIDs?.includes(a.id)||!Number.isSafeInteger(a.size)||a.size<1||a.size>134217728)continue;
+   if(!/^(image\/(jpeg|webp|png|avif|gif)|video\/(mp4|webm))$/.test(a.type))continue;
+   offlineQueue.set(a.id,{a,key,url:item.url})
+  }
+ }
+ drainOffline()
+}
+function readOffline(a,url){
+ return new Promise(resolve=>{
+  const finish=value=>{clearTimeout(timer);window.removeEventListener('message',receive);resolve(value)};
+  function receive(e){
+   if(e.source!==window||e.origin!==location.origin||e.data?.type!=='VAULT_OFFLINE_FILE'||e.data.id!==a.id||e.data.url!==url)return;
+   const b=e.data.blob;finish(b instanceof Blob&&b.type===a.type&&b.size===a.size?b:null)
+  }
+  const timer=setTimeout(()=>finish(null),90000);
+  window.addEventListener('message',receive);window.postMessage({type:'VAULT_READ_OFFLINE',id:a.id,url},location.origin)
+ })
+}
+async function drainOffline(){
+ if(receiving)return;
+ receiving=true;
+ try{
+  for(const [id,{a,key,url}] of offlineQueue){
+   offlineQueue.delete(id);
+   try{
+    const r=records.find(x=>x.id===key);if(!r||r.offlineIDs?.includes(id))continue;
+    const blob=await readOffline(a,url);if(!blob||!records.includes(r))continue;
+    const file=new File([blob],id+'.'+a.type.split('/')[1],{type:a.type});
+    const album=await archiveFile('get',key)||[];
+    if(!album.some(f=>f.name===file.name))album.push(file);
+    await archiveFile('put',key,album);r.offlineIDs=[...(r.offlineIDs||[]),id];
+    r.localMediaCount=album.length;r.hasLocalVideo=album.some(isVideoFile);
+    if(!r.localThumb&&records.length<180)r.localThumb=await makeThumb(album);
+    if(!save()){delete r.localThumb;if(!save())break}
+    render()
+   }catch{ /* Keep the original link available if local storage is full. */ }
+  }
+ }finally{receiving=false}
+}
