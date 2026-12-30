@@ -56,10 +56,10 @@ $('closeArchive').onclick=()=>{if(!archiveBusy)$('archiveDialog').close()};
 $('archiveFolder').onchange=()=>{ $('archiveFiles').value='';scanArchive($('archiveFolder').files)};
 $('archiveFiles').onchange=()=>{$('archiveFolder').value='';scanArchive($('archiveFiles').files)};
 $('archivePlatform').onchange=()=>scanArchive($('archiveFolder').files.length?$('archiveFolder').files:$('archiveFiles').files);
-$('archiveCommit').onclick=async()=>{
- if(archiveBusy)return;let groups=archiveGroups.filter(g=>g.checked),p=$('archivePlatform').value,k=$('archiveKind').value;if(!groups.length){$('archiveStatus').textContent='请先选择要导入的作品。';return}
+async function importArchiveGroups(groups,p,k){
+ if(archiveBusy)return {done:0,failed:groups.length};if(!groups.length){$('archiveStatus').textContent='请先选择要导入的作品。';return}
  for(let g of groups){if(g.url.trim()&&(!normalized(g.url.trim())||identify(g.url.trim())!==p)){$('archiveStatus').textContent='请检查「'+g.title+'」的原帖地址是否与所选平台一致。';return}}
- archiveBusy=true;$('archiveCommit').disabled=true;let done=0,failed=0;
+ archiveBusy=true;$('archiveCommit').disabled=true;let done=0,failed=0,successful=[];
  try{for(let g of groups){try{
    let url=normalized(g.url.trim()),id=url?identity(url):await localID(p,g);
    let existing=records.find(r=>r.id===id),previous=await archiveFile('get',id)||[],all=[...new Map([...previous,...g.files].map(f=>[f.name+'|'+f.size,f])).values()];
@@ -71,7 +71,8 @@ $('archiveCommit').onclick=async()=>{
    // Thumbnail is a small local preview; the original file itself stays intact in IndexedDB.
    if(!existing.localThumb&&groups.length<=100)existing.localThumb=await makeThumb(all);
    if(!save()){$('archiveStatus').textContent='本地元数据容量不足；剩余文件未处理。';failed++;break}
-   done++;$('archiveStatus').textContent='已保存 '+done+' / '+groups.length+' 组作品…';
+   done++;successful.push(g);$('archiveStatus').textContent='已保存 '+done+' / '+groups.length+' 组作品…';
   }catch(e){failed++;$('archiveStatus').textContent='部分文件保存失败：'+e.message}}
- }finally{archiveBusy=false;$('archiveCommit').disabled=false;render();$('archiveStatus').textContent='完成：'+done+' 组已保存，'+failed+' 组失败/未完成。';$('status').textContent='本地媒体导入：'+done+' 组；视频从本机文件直接播放。'}
-};
+ }finally{archiveBusy=false;$('archiveCommit').disabled=false;render();$('archiveStatus').textContent='完成：'+done+' 组已保存，'+failed+' 组失败/未完成。';$('status').textContent='本地媒体导入：'+done+' 组；视频从本机文件直接播放。'}return {done,failed,successful};
+}
+$('archiveCommit').onclick=()=>importArchiveGroups(archiveGroups.filter(g=>g.checked),$('archivePlatform').value,$('archiveKind').value);

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "VAULT 收藏采集器",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "description": "手动或会话内增量采集本人已打开的收藏列表，实时更新 VAULT。",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "background": {
     "service_worker": "background.js"
@@ -24,5 +25,11 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "optional_host_permissions": [
+    "https://*.instagram.com/*",
+    "https://*.xiaohongshu.com/*",
+    "https://*.douyin.com/*"
+  ],
+  "options_page": "scheduler.html"
 }

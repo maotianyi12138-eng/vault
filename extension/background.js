@@ -11,3 +11,5 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   reply({ok:true,added:m.size-before,total:m.size});
  }).catch(e=>reply({ok:false,error:String(e.message)}));return true;
 });
+
+importScripts('daily-sync.js');
