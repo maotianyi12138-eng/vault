@@ -33,6 +33,21 @@
   }
   return [...out.values()].slice(0,20);
  }
+ function subtitlesFrom(root){
+  const cues=[],tracks=[];
+  for(const v of root.querySelectorAll('video')){
+   for(const t of Array.from(v.textTracks||[])){
+    if(!['captions','subtitles'].includes(t.kind))continue;
+    for(const c of Array.from(t.cues||[]).slice(0,5000)){
+     if(Number.isFinite(c.startTime)&&Number.isFinite(c.endTime)&&c.text)cues.push({start:c.startTime,end:c.endTime,text:String(c.text).slice(0,2000),lang:t.language||''});
+    }
+   }
+   for(const t of v.querySelectorAll('track[kind="subtitles"],track[kind="captions"]')){
+    const url=httpsURL(t.src);if(url)tracks.push({url,lang:t.srclang||'',label:t.label||'字幕'});
+   }
+  }
+  return {cues,tracks};
+ }
  function collect(){
   const host=location.hostname,ig=exact(host,'instagram.com'),xhs=exact(host,'xiaohongshu.com'),dy=exact(host,'douyin.com');
   if(!ig&&!xhs&&!dy)return {error:'请打开 Instagram、小红书或抖音网页。'};
@@ -49,7 +64,7 @@
    let metaURL=linkInfo(document.querySelector('meta[property="og:url"]')?.content||document.querySelector('link[rel="canonical"]')?.href||'');
    if(metaURL?.url===detail.url){let meta=document.querySelector('meta[property="og:description"]')?.content||'';if(!caption)caption=meta.slice(0,3000)}
    let title=(caption||media.find(m=>m.type==='image')&&article.querySelector('img[alt]')?.alt||'').trim().slice(0,200);
-   out.set(detail.url,{url:detail.url,title:title||detail.url.split('/').filter(Boolean).pop(),caption,image,media,detail:true});
+   const {cues,tracks}=subtitlesFrom(article);out.set(detail.url,{url:detail.url,title:title||detail.url.split('/').filter(Boolean).pop(),caption,image,media,cues,tracks,detail:true});
    return {records:[...out.values()],nodes,detail:true,platform:detail.platform,page:location.href};
   }
   for(let a of root.querySelectorAll('a[href]')){
@@ -73,7 +88,7 @@
   const run=generation;
   let r=collect();if(r.error){stop(r.error);return;}
   lastVisible=r.records.length;lastScan=Date.now();
-  let signature=x=>JSON.stringify([x.title,x.caption,x.image,x.media]);let fresh=r.records.filter(x=>seen.get(x.url)!==signature(x));if(!fresh.length)return;
+  let signature=x=>JSON.stringify([x.title,x.caption,x.image,x.media,x.cues,x.tracks]);let fresh=r.records.filter(x=>seen.get(x.url)!==signature(x));if(!fresh.length)return;
   inFlight=true;
   try{
    let result=await chrome.runtime.sendMessage({type:'vault-collect',records:fresh,kind,platform:r.platform});
