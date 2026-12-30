@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {"id":"Instagram / Insta Downloader","adapter":"insta","kind":"saved","enabled":false,"directory":"~/VAULT-sources/instagram/saved","command":[]},
+    {"id":"抖音 / DouK 收藏","adapter":"douyin","kind":"saved","enabled":false,"directory":"~/VAULT-sources/douyin/saved","command":[]},
+    {"id":"抖音 / DouK 点赞","adapter":"douyin","kind":"liked","enabled":false,"directory":"~/VAULT-sources/douyin/liked","command":[]},
+    {"id":"小红书 / XHS Sync 收藏","adapter":"xhs","kind":"saved","enabled":false,"directory":"~/VAULT-sources/xhs/Bookmarks","command":[]},
+    {"id":"小红书 / XHS Sync 点赞","adapter":"xhs","kind":"liked","enabled":false,"directory":"~/VAULT-sources/xhs/Likes","command":[]},
+    {"id":"Karakeep","adapter":"karakeep","kind":"saved","enabled":false,"api_url":"","api_key_file":"~/VAULT-engine/karakeep.key","directory":"","command":[]}
+  ]
+}
