@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VAULT 收藏采集器",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "手动或会话内增量采集本人已打开的收藏列表，实时更新 VAULT。",
   "permissions": [
     "activeTab",

@@ -3,7 +3,7 @@
  if(globalThis.__vaultCollector)return;
  const exact=(h,d)=>h===d||h.endsWith('.'+d);
  function linkInfo(raw){
-  try{
+  if(!raw)return null;try{
    const u=new URL(raw,location.href),h=u.hostname,host=location.hostname;
    if(!['https:','http:'].includes(u.protocol))return null;
    if(exact(host,'instagram.com')&&exact(h,'instagram.com')){
@@ -17,25 +17,55 @@
   }catch{}
   return null;
  }
+ function httpsURL(raw){if(!raw)return '';try{let u=new URL(raw,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}}
+ function mediaFrom(root,detail=false){
+  const out=new Map();
+  for(let v of root.querySelectorAll('video')){
+   if(!v.getClientRects().length)continue;
+   let url=httpsURL(v.currentSrc||v.getAttribute('src')||v.querySelector('source[src]')?.src||'');
+   // Blob/object URLs belong to the source page and cannot be replayed in VAULT.
+   if(url)out.set(url,{type:'video',url,poster:httpsURL(v.poster||'')});
+  }
+  for(let img of root.querySelectorAll('img')){
+   if(!img.getClientRects().length)continue;
+   if(detail&&((img.naturalWidth||img.width)<240||(img.naturalHeight||img.height)<150))continue;
+   let url=httpsURL(img.currentSrc||img.src||'');if(url&&!out.has(url))out.set(url,{type:'image',url});
+  }
+  return [...out.values()].slice(0,20);
+ }
  function collect(){
   const host=location.hostname,ig=exact(host,'instagram.com'),xhs=exact(host,'xiaohongshu.com'),dy=exact(host,'douyin.com');
   if(!ig&&!xhs&&!dy)return {error:'请打开 Instagram、小红书或抖音网页。'};
   const out=new Map(), nodes=[];
   const root=document.querySelector('main')||document;
+  const detail=linkInfo(location.href);
+  if(detail){
+   // Capture only the currently opened post, not recommendations or comments.
+   const article=root.querySelector('article')||root.querySelector('[role="dialog"]')||root;
+   let media=mediaFrom(article,true);
+   let image=media.find(m=>m.type==='image')?.url||media.find(m=>m.poster)?.poster||'';
+   let captionNode=article.querySelector('h1,[data-e2e="video-desc"],[data-e2e="video-detail-desc"],[class*="note-content"]');
+   let caption=(captionNode?.innerText||'').trim().slice(0,3000);
+   let metaURL=linkInfo(document.querySelector('meta[property="og:url"]')?.content||document.querySelector('link[rel="canonical"]')?.href||'');
+   if(metaURL?.url===detail.url){let meta=document.querySelector('meta[property="og:description"]')?.content||'';if(!caption)caption=meta.slice(0,3000)}
+   let title=(caption||media.find(m=>m.type==='image')&&article.querySelector('img[alt]')?.alt||'').trim().slice(0,200);
+   out.set(detail.url,{url:detail.url,title:title||detail.url.split('/').filter(Boolean).pop(),caption,image,media,detail:true});
+   return {records:[...out.values()],nodes,detail:true,platform:detail.platform,page:location.href};
+  }
   for(let a of root.querySelectorAll('a[href]')){
    if(!a.getClientRects().length)continue;
    const info=linkInfo(a.href);if(!info)continue;
-   let card=a.closest('article,section,[class*="note-item"],[class*="video-card"],li')||a;
-   let image=a.querySelector('img')||card.querySelector('img');
-   let title=(a.getAttribute('title')||a.getAttribute('aria-label')||a.innerText||image?.alt||card.querySelector('h2,h3,[class*="title"],[class*="desc"]')?.innerText||'').trim().slice(0,200);
-   const key=info.url;let item={url:key,title:title||key.split('/').filter(Boolean).pop(),image:image?.currentSrc||image?.src||''};
+   const image=a.querySelector('img');
+   const text=(a.getAttribute('title')||a.getAttribute('aria-label')||a.innerText||image?.alt||'').trim().slice(0,200);
+   const media=mediaFrom(a,false),key=info.url;
+   let item={url:key,title:text||key.split('/').filter(Boolean).pop(),image:httpsURL(image?.currentSrc||image?.src||''),media,detail:false};
    if(!out.has(key)||(!out.get(key).image&&item.image))out.set(key,item);
    nodes.push(a);
   }
   return {records:[...out.values()],nodes,platform:ig?'Instagram':xhs?'小红书':'抖音',page:location.href};
  }
  function publicResult(){const {nodes,...r}=collect();return r}
- let observer=null,timer=null,interval=null,scrollTimer=null,page='',kind='saved',seen=new Set(),running=false,inFlight=false,auto=false,ticks=0,stalled=0,lastSeen=0,lastVisible=0,reason='尚未启动',lastScan=0,generation=0;
+ let observer=null,timer=null,interval=null,scrollTimer=null,page='',kind='saved',seen=new Map(),running=false,inFlight=false,auto=false,ticks=0,stalled=0,lastSeen=0,lastVisible=0,reason='尚未启动',lastScan=0,generation=0;
  function stop(why='手动停止'){generation++;running=false;auto=false;observer?.disconnect();clearTimeout(timer);clearInterval(interval);clearInterval(scrollTimer);observer=null;reason=why}
  async function scan(){
   if(!running||inFlight)return;
@@ -43,12 +73,12 @@
   const run=generation;
   let r=collect();if(r.error){stop(r.error);return;}
   lastVisible=r.records.length;lastScan=Date.now();
-  let fresh=r.records.filter(x=>!seen.has(x.url));if(!fresh.length)return;
+  let signature=x=>JSON.stringify([x.title,x.caption,x.image,x.media]);let fresh=r.records.filter(x=>seen.get(x.url)!==signature(x));if(!fresh.length)return;
   inFlight=true;
   try{
    let result=await chrome.runtime.sendMessage({type:'vault-collect',records:fresh,kind,platform:r.platform});
    if(run!==generation)return;
-   if(result?.ok){fresh.forEach(x=>seen.add(x.url));reason='正在读取已加载帖子'}
+   if(result?.ok){fresh.forEach(x=>seen.set(x.url,signature(x)));reason='正在读取已加载帖子'}
    else stop('保存失败：'+(result?.error||'请重新加载插件'));
   }catch{if(run===generation)stop('采集器连接中断，请刷新原平台页面后重试')}
   finally{inFlight=false}
@@ -82,7 +112,7 @@
   target.scrollTo({top:Math.min(top+step,max),behavior:'smooth'});
  }
  function start(k,a){
-  stop('重新启动');page=location.href;kind=k;seen=new Set();running=true;auto=!!a;ticks=0;stalled=0;lastSeen=0;lastVisible=0;reason='正在识别列表';lastScan=0;
+  stop('重新启动');page=location.href;kind=k;seen=new Map();running=true;auto=!!a&&!linkInfo(location.href);ticks=0;stalled=0;lastSeen=0;lastVisible=0;reason='正在识别列表';lastScan=0;
   observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,850)});observer.observe(document.documentElement,{childList:true,subtree:true});
   interval=setInterval(scan,3000);if(auto)scrollTimer=setInterval(scrollStep,3000);scan();return state();
  }
